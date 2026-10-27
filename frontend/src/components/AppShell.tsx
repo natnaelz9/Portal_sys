@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Boxes,
   ClipboardCheck,
@@ -18,27 +18,34 @@ import {
   Warehouse,
   BarChart3,
   Sprout,
+  Briefcase,
 } from 'lucide-react';
 import { getUser, logout } from '@/lib/api';
+import { canAccessPath, navForRole, ROLE_HOME } from '@/lib/roles';
 
-const nav = [
-  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/suppliers', label: 'Suppliers & Farmers', icon: Sprout },
-  { href: '/purchases', label: 'Purchasing', icon: ShoppingBag },
-  { href: '/inventory', label: 'Warehouse', icon: Warehouse },
-  { href: '/quality', label: 'Quality Control', icon: ClipboardCheck },
-  { href: '/buyers', label: 'International Buyers', icon: Globe2 },
-  { href: '/export-orders', label: 'Export Orders', icon: Truck },
-  { href: '/documents', label: 'Export Documents', icon: FileStack },
-  { href: '/finance', label: 'Finance', icon: Landmark },
-  { href: '/employees', label: 'Employees', icon: Users },
-  { href: '/reports', label: 'Reports', icon: BarChart3 },
-];
+const icons: Record<string, typeof LayoutDashboard> = {
+  '/workspace': Briefcase,
+  '/dashboard': LayoutDashboard,
+  '/suppliers': Sprout,
+  '/purchases': ShoppingBag,
+  '/inventory': Warehouse,
+  '/quality': ClipboardCheck,
+  '/buyers': Globe2,
+  '/export-orders': Truck,
+  '/documents': FileStack,
+  '/finance': Landmark,
+  '/employees': Users,
+  '/reports': BarChart3,
+};
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [user, setUser] = useState<{ fullName: string; role: string } | null>(null);
+  const [ready, setReady] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const nav = useMemo(() => navForRole(user?.role), [user?.role]);
+  const allowed = Boolean(user && canAccessPath(user.role, pathname));
 
   useEffect(() => {
     const u = getUser();
@@ -47,7 +54,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       return;
     }
     setUser(u);
+    setReady(true);
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    if (!canAccessPath(user.role, pathname)) {
+      router.replace(ROLE_HOME);
+    }
+  }, [user, pathname, router]);
+
+  if (!ready) {
+    return <div className="min-h-screen bg-cream p-6 text-roast-600">Loading portal…</div>;
+  }
 
   return (
     <div className="min-h-screen bg-cream">
@@ -65,8 +84,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
         <nav className="space-y-1 p-4">
           {nav.map((item) => {
-            const active = pathname.startsWith(item.href);
-            const Icon = item.icon;
+            const active = pathname === item.href || (item.href !== '/workspace' && pathname.startsWith(item.href));
+            const Icon = icons[item.href] || Briefcase;
             return (
               <Link
                 key={item.href}
@@ -85,17 +104,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {mobileOpen ? (
         <div className="fixed inset-0 z-40 bg-roast-950/50 lg:hidden" onClick={() => setMobileOpen(false)}>
           <aside className="h-full w-72 overflow-y-auto bg-roast-900 p-4 text-cream" onClick={(e) => e.stopPropagation()}>
-            {nav.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileOpen(false)}
-                className="mb-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-cream/90 hover:bg-white/10"
-              >
-                <item.icon size={18} />
-                {item.label}
-              </Link>
-            ))}
+            {nav.map((item) => {
+              const Icon = icons[item.href] || Briefcase;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMobileOpen(false)}
+                  className="mb-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-cream/90 hover:bg-white/10"
+                >
+                  <Icon size={18} />
+                  {item.label}
+                </Link>
+              );
+            })}
           </aside>
         </div>
       ) : null}
@@ -117,7 +139,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         </header>
-        <main className="p-6">{children}</main>
+        <main className="p-6">{allowed ? children : <p>Loading workspace…</p>}</main>
       </div>
     </div>
   );

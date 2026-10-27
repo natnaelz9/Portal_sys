@@ -3,31 +3,118 @@ import * as bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
 
+const roleAccounts = [
+  {
+    email: 'admin@temerachi.com',
+    password: 'Admin123!',
+    fullName: 'System Administrator',
+    role: Role.ADMIN,
+    employeeNo: 'EMP-001',
+    position: 'General Manager',
+    dept: 'FIN',
+    phone: '+251911000001',
+    salary: 85000,
+    hireDate: '2022-01-10',
+  },
+  {
+    email: 'manager@temerachi.com',
+    password: 'Manager123!',
+    fullName: 'Tigist Bekele',
+    role: Role.MANAGER,
+    employeeNo: 'EMP-003',
+    position: 'Operations Manager',
+    dept: 'EXP',
+    phone: '+251911000003',
+    salary: 62000,
+    hireDate: '2022-06-15',
+  },
+  {
+    email: 'procurement@temerachi.com',
+    password: 'Procure123!',
+    fullName: 'Selam Tesfaye',
+    role: Role.PROCUREMENT,
+    employeeNo: 'EMP-002',
+    position: 'Procurement Officer',
+    dept: 'PRC',
+    phone: '+251911000002',
+    salary: 32000,
+    hireDate: '2023-03-01',
+  },
+  {
+    email: 'warehouse@temerachi.com',
+    password: 'Warehouse123!',
+    fullName: 'Dawit Haile',
+    role: Role.WAREHOUSE,
+    employeeNo: 'EMP-004',
+    position: 'Warehouse Supervisor',
+    dept: 'WH',
+    phone: '+251911000004',
+    salary: 28000,
+    hireDate: '2023-05-12',
+  },
+  {
+    email: 'quality@temerachi.com',
+    password: 'Quality123!',
+    fullName: 'Hiwot Alemu',
+    role: Role.QUALITY,
+    employeeNo: 'EMP-005',
+    position: 'Quality Control Lead',
+    dept: 'QC',
+    phone: '+251911000005',
+    salary: 34000,
+    hireDate: '2023-02-20',
+  },
+  {
+    email: 'export@temerachi.com',
+    password: 'Export123!',
+    fullName: 'Yonas Mekonnen',
+    role: Role.EXPORT,
+    employeeNo: 'EMP-006',
+    position: 'Export Coordinator',
+    dept: 'EXP',
+    phone: '+251911000006',
+    salary: 36000,
+    hireDate: '2022-11-08',
+  },
+  {
+    email: 'finance@temerachi.com',
+    password: 'Finance123!',
+    fullName: 'Meron Girma',
+    role: Role.FINANCE,
+    employeeNo: 'EMP-007',
+    position: 'Finance Officer',
+    dept: 'FIN',
+    phone: '+251911000007',
+    salary: 38000,
+    hireDate: '2023-01-18',
+  },
+  {
+    email: 'hr@temerachi.com',
+    password: 'Hr123!',
+    fullName: 'Bethlehem Tadesse',
+    role: Role.HR,
+    employeeNo: 'EMP-008',
+    position: 'HR Officer',
+    dept: 'HR',
+    phone: '+251911000008',
+    salary: 30000,
+    hireDate: '2023-07-04',
+  },
+  {
+    email: 'staff@temerachi.com',
+    password: 'Staff123!',
+    fullName: 'Abel Kebede',
+    role: Role.STAFF,
+    employeeNo: 'EMP-009',
+    position: 'Office Assistant',
+    dept: 'HR',
+    phone: '+251911000009',
+    salary: 18000,
+    hireDate: '2024-04-01',
+  },
+];
+
 async function main() {
-  const password = await bcrypt.hash('Admin123!', 10);
-
-  const admin = await prisma.user.upsert({
-    where: { email: 'admin@temerachi.com' },
-    update: {},
-    create: {
-      email: 'admin@temerachi.com',
-      password,
-      fullName: 'System Administrator',
-      role: Role.ADMIN,
-    },
-  });
-
-  await prisma.user.upsert({
-    where: { email: 'procurement@temerachi.com' },
-    update: {},
-    create: {
-      email: 'procurement@temerachi.com',
-      password,
-      fullName: 'Selam Tesfaye',
-      role: Role.PROCUREMENT,
-    },
-  });
-
   const departments = await Promise.all(
     [
       { name: 'Procurement', code: 'PRC' },
@@ -44,37 +131,56 @@ async function main() {
       }),
     ),
   );
+  const deptByCode = Object.fromEntries(departments.map((d) => [d.code, d]));
 
-  const emp = await prisma.employee.upsert({
-    where: { employeeNo: 'EMP-001' },
-    update: {},
-    create: {
-      employeeNo: 'EMP-001',
-      fullName: 'System Administrator',
-      email: 'admin@temerachi.com',
-      phone: '+251911000001',
-      position: 'General Manager',
-      hireDate: new Date('2022-01-10'),
-      salary: 85000,
-      departmentId: departments[4].id,
-      userId: admin.id,
-    },
-  });
+  const usersByRole: Partial<Record<Role, { id: string }>> = {};
+  for (const account of roleAccounts) {
+    const password = await bcrypt.hash(account.password, 10);
+    const user = await prisma.user.upsert({
+      where: { email: account.email },
+      update: {
+        password,
+        fullName: account.fullName,
+        role: account.role,
+        isActive: true,
+      },
+      create: {
+        email: account.email,
+        password,
+        fullName: account.fullName,
+        role: account.role,
+      },
+    });
+    usersByRole[account.role] = user;
 
-  await prisma.employee.upsert({
-    where: { employeeNo: 'EMP-002' },
-    update: {},
-    create: {
-      employeeNo: 'EMP-002',
-      fullName: 'Selam Tesfaye',
-      email: 'procurement@temerachi.com',
-      phone: '+251911000002',
-      position: 'Procurement Officer',
-      hireDate: new Date('2023-03-01'),
-      salary: 32000,
-      departmentId: departments[0].id,
-    },
-  });
+    const dept = deptByCode[account.dept];
+    await prisma.employee.upsert({
+      where: { employeeNo: account.employeeNo },
+      update: {
+        fullName: account.fullName,
+        email: account.email,
+        phone: account.phone,
+        position: account.position,
+        salary: account.salary,
+        departmentId: dept.id,
+        userId: user.id,
+      },
+      create: {
+        employeeNo: account.employeeNo,
+        fullName: account.fullName,
+        email: account.email,
+        phone: account.phone,
+        position: account.position,
+        hireDate: new Date(account.hireDate),
+        salary: account.salary,
+        departmentId: dept.id,
+        userId: user.id,
+      },
+    });
+  }
+
+  const admin = usersByRole[Role.ADMIN]!;
+  const emp = await prisma.employee.findUniqueOrThrow({ where: { employeeNo: 'EMP-001' } });
 
   const countries = await Promise.all(
     [
@@ -515,8 +621,10 @@ async function main() {
     },
   });
 
-  await prisma.attendance.create({
-    data: { employeeId: emp.id, date: new Date('2026-10-20'), status: 'PRESENT', checkIn: new Date('2026-10-20T08:05:00') },
+  await prisma.attendance.upsert({
+    where: { employeeId_date: { employeeId: emp.id, date: new Date('2026-10-20') } },
+    update: {},
+    create: { employeeId: emp.id, date: new Date('2026-10-20'), status: 'PRESENT', checkIn: new Date('2026-10-20T08:05:00') },
   });
 
   await prisma.leave.create({
