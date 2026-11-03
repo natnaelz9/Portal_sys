@@ -19,9 +19,11 @@ import {
   BarChart3,
   Sprout,
   Briefcase,
+  UserRound,
+  Shield,
 } from 'lucide-react';
 import { getUser, logout } from '@/lib/api';
-import { canAccessPath, navForRole, ROLE_HOME } from '@/lib/roles';
+import { canAccessPath, navForRole, ROLE_HOME, ROLE_LABELS, normalizeRole } from '@/lib/roles';
 
 const icons: Record<string, typeof LayoutDashboard> = {
   '/workspace': Briefcase,
@@ -36,6 +38,8 @@ const icons: Record<string, typeof LayoutDashboard> = {
   '/finance': Landmark,
   '/employees': Users,
   '/reports': BarChart3,
+  '/profile': UserRound,
+  '/users': Shield,
 };
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -130,10 +134,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <p className="text-sm text-roast-600">Ethiopian coffee from origin to export</p>
           </div>
           <div className="flex items-center gap-4">
-            <div className="text-right">
+            <Link href="/profile" className="text-right">
               <p className="text-sm font-semibold">{user?.fullName}</p>
-              <p className="text-xs uppercase tracking-wide text-roast-600">{user?.role}</p>
-            </div>
+              <p className="text-xs uppercase tracking-wide text-roast-600">
+                {normalizeRole(user?.role) ? ROLE_LABELS[normalizeRole(user?.role)!] : user?.role}
+              </p>
+            </Link>
             <button className="btn-ghost" onClick={logout}>
               <LogOut size={16} /> Sign out
             </button>

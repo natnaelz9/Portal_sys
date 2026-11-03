@@ -11,7 +11,7 @@ export class AuthService {
   ) {}
 
   async login(email: string, password: string) {
-    const user = await this.prisma.user.findUnique({ where: { email } });
+    const user = await this.prisma.user.findUnique({ where: { email: email.toLowerCase() } });
     if (!user || !user.isActive) {
       throw new UnauthorizedException('Invalid credentials');
     }
@@ -24,7 +24,8 @@ export class AuthService {
         id: user.id,
         email: user.email,
         fullName: user.fullName,
-        role: user.role,
+        role: user.role === 'STAFF' ? 'AUDITOR' : user.role,
+        employeeId: (await this.prisma.employee.findUnique({ where: { userId: user.id }, select: { id: true } }))?.id || null,
       },
     };
   }

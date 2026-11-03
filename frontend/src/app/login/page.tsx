@@ -2,7 +2,7 @@
 
 import { FormEvent, useState } from 'react';
 import { api, setSession } from '@/lib/api';
-import { DEMO_ACCOUNTS, ROLE_HOME } from '@/lib/roles';
+import { DEMO_ACCOUNTS, ROLE_HOME, ROLE_LABELS } from '@/lib/roles';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('admin@temerachi.com');
@@ -36,7 +36,7 @@ export default function LoginPage() {
           <p className="text-sm uppercase tracking-[0.3em] text-gold-400">Temerachi Coffee</p>
           <h1 className="mt-4 font-display text-5xl leading-tight">Export management from farm to FOB</h1>
           <p className="mt-6 max-w-lg text-cream/75">
-            Sign in with a role account. Each person lands on a workspace built for their department.
+            Sign in with a role from the Temerachi document. Admin can also create new accounts and set passwords.
           </p>
         </div>
         <div className="w-full max-w-md">
@@ -72,9 +72,10 @@ export default function LoginPage() {
                   }}
                 >
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-sm font-semibold">{account.role}</span>
+                    <span className="text-sm font-semibold">{ROLE_LABELS[account.role]}</span>
                     <span className="text-xs text-roast-600">{account.password}</span>
                   </div>
+                  <p className="text-xs text-roast-600">{account.title}</p>
                   <p className="text-xs text-roast-600">{account.email}</p>
                 </button>
               ))}

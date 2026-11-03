@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api, getUser, kg, money } from '@/lib/api';
-import { isAppRole, type AppRole } from '@/lib/roles';
+import { normalizeRole, type AppRole } from '@/lib/roles';
 import { Badge, PageHeader, Table } from '@/components/ui';
 
 type WorkspaceData = {
@@ -52,7 +52,7 @@ function Actions({ items }: { items: { href: string; label: string }[] }) {
 export default function WorkspacePage() {
   const [user, setUser] = useState<{ fullName: string; role: string; email: string } | null>(null);
   const [data, setData] = useState<WorkspaceData | null>(null);
-  const role: AppRole = isAppRole(user?.role) ? user.role : 'STAFF';
+  const role: AppRole = normalizeRole(user?.role) || 'AUDITOR';
 
   useEffect(() => {
     setUser(getUser());
@@ -62,7 +62,7 @@ export default function WorkspacePage() {
     if (!user) return;
     async function load() {
       const kpis = await api('/dashboard/kpis').catch(() => null);
-      if (role === 'ADMIN' || role === 'MANAGER' || role === 'STAFF') {
+      if (role === 'ADMIN' || role === 'MANAGER' || role === 'AUDITOR') {
         setData({ kpis });
         return;
       }
@@ -156,7 +156,8 @@ function RoleWorkspace({
         <Actions
           items={[
             { href: '/dashboard', label: 'Executive dashboard' },
-            { href: '/employees', label: 'Manage users & staff' },
+            { href: '/users', label: 'Create user accounts' },
+            { href: '/employees', label: 'Staff profiles' },
             { href: '/reports', label: 'Company reports' },
           ]}
         />
@@ -308,20 +309,20 @@ function RoleWorkspace({
           headers={['Name', 'Position', 'Department', 'Email']}
           rows={(data.employees || []).map((e) => [e.fullName, e.position, e.department?.name, e.email])}
         />
-        <Actions items={[{ href: '/employees', label: 'Open HR records' }]} />
+        <Actions items={[{ href: '/employees', label: 'Open HR records' }, { href: '/profile', label: 'My profile' }]} />
       </div>
     );
   }
 
   return (
     <div>
-      <PageHeader title="Staff workspace" subtitle={`Hello ${name}. This is your limited staff view of the coffee export portal.`} />
+      <PageHeader title="Auditor workspace" subtitle={`Hello ${name}. This login is read-only across Temerachi modules.`} />
       <div className="card p-5">
         <p className="text-sm text-roast-600">Signed in as</p>
         <p className="mt-1 font-display text-2xl">{name}</p>
         <p className="text-sm text-roast-600">{email}</p>
         <p className="mt-4 text-sm">
-          Use this space to follow company activity. Operational modules such as finance, purchasing, and HR stay with the teams that own them.
+          Review purchasing, warehouse, quality, export, finance, and HR records. You cannot create or change data from this account.
         </p>
       </div>
       <div className="mt-4 grid gap-4 sm:grid-cols-3">
@@ -329,6 +330,7 @@ function RoleWorkspace({
         <Stat label="Open orders" value={String(k?.openOrders ?? 0)} />
         <Stat label="Shipments" value={String(k?.shipments ?? 0)} />
       </div>
+      <Actions items={[{ href: '/dashboard', label: 'Executive dashboard' }, { href: '/reports', label: 'Reports' }, { href: '/profile', label: 'My profile' }]} />
     </div>
   );
 }

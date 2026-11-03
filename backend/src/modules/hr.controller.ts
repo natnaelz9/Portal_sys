@@ -1,12 +1,50 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import {
+  Body,
+  Controller,
+  Delete,
+  ForbiddenException,
+  Get,
+  NotFoundException,
+  Param,
+  Patch,
+  Post,
+  Req,
+  Res,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { Prisma, Role } from '@prisma/client';
+import { Response } from 'express';
+import { unlink } from 'fs/promises';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { AuthUser, EMPLOYEE_VIEW_ROLES, Roles } from '../auth/roles';
+import { RolesGuard } from '../auth/roles.guard';
+import { employeeFileStorage, storedPath } from '../common/uploads';
 import { PrismaService } from '../prisma/prisma.service';
+
+const employeeInclude = {
+  department: true,
+  user: { select: { email: true, role: true, isActive: true } },
+  documents: { orderBy: { createdAt: 'desc' as const }, include: { uploadedBy: { select: { fullName: true } } } },
+  attendance: { orderBy: { date: 'desc' as const }, take: 30 },
+  leaves: true,
+  shifts: true,
+  assignments: true,
+  evaluations: true,
+};
 
 @UseGuards(JwtAuthGuard)
 @Controller()
 export class HrController {
   constructor(private readonly prisma: PrismaService) {}
+
+  private assertCanView(user: AuthUser, employee: { userId: string | null }) {
+    if (EMPLOYEE_VIEW_ROLES.includes(user.role) || employee.userId === user.id) return;
+    throw new ForbiddenException('You cannot view this employee profile');
+  }
+
 
   @Get('departments')
   departments() {
@@ -27,18 +65,131 @@ export class HrController {
   }
 
   @Get('employees/:id')
-  employee(@Param('id') id: string) {
-    return this.prisma.employee.findUniqueOrThrow({
+  async employee(@Param('id') id: string, @Req() req: { user: AuthUser }) {
+    const employee = await this.prisma.employee.findUniqueOrThrow({
       where: { id },
-      include: {
-        department: true,
-        attendance: { orderBy: { date: 'desc' }, take: 30 },
-        leaves: true,
-        shifts: true,
-        assignments: true,
-        evaluations: true,
-      },
+      include: employeeInclude,
     });
+    this.assertCanView(req.user, employee);
+    return employee;
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.ADMIN, Role.HR)
+  @Patch('employees/:id/profile')
+  async updateProfile(
+    @Param('id') id: string,
+    @Body()
+    body: {
+      phone?: string;
+      address?: string;
+      dateOfBirth?: string;
+      nationalId?: string;
+      emergencyContact?: string;
+      emergencyPhone?: string;
+      notes?: string;
+      position?: string;
+    },
+  ) {
+    return this.prisma.employee.update({
+      where: { id },
+      data: {
+        phone: body.phone,
+        address: body.address,
+        dateOfBirth: body.dateOfBirth ? new Date(body.dateOfBirth) : undefined,
+        nationalId: body.nationalId,
+        emergencyContact: body.emergencyContact,
+        emergencyPhone: body.emergencyPhone,
+        notes: body.notes,
+        position: body.position,
+      },
+      include: employeeInclude,
+    });
+  }
+
+  @Get('employees/:id/photo')
+  async photo(@Param('id') id: string, @Req() req: { user: AuthUser }, @Res() res: Response) {
+    const employee = await this.prisma.employee.findUniqueOrThrow({ where: { id } });
+    this.assertCanView(req.user, employee);
+    if (!employee.photoStoredName) throw new NotFoundException('No profile photo');
+    res.setHeader('Content-Type', employee.photoMimeType || 'image/jpeg');
+    return res.sendFile(storedPath(employee.photoStoredName));
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.ADMIN, Role.HR)
+  @UseInterceptors(FileInterceptor('file', { storage: employeeFileStorage, limits: { fileSize: 8 * 1024 * 1024 } }))
+  @Post('employees/:id/photo')
+  async uploadPhoto(
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    if (!file) throw new NotFoundException('Choose a photo file');
+    const employee = await this.prisma.employee.findUniqueOrThrow({ where: { id } });
+    if (employee.photoStoredName) {
+      await unlink(storedPath(employee.photoStoredName)).catch(() => undefined);
+    }
+    return this.prisma.employee.update({
+      where: { id },
+      data: { photoStoredName: file.filename, photoMimeType: file.mimetype },
+      include: employeeInclude,
+    });
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.ADMIN, Role.HR)
+  @UseInterceptors(FileInterceptor('file', { storage: employeeFileStorage, limits: { fileSize: 12 * 1024 * 1024 } }))
+  @Post('employees/:id/documents')
+  async uploadDocument(
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File,
+    @Body() body: { title?: string; category?: string },
+    @Req() req: { user: AuthUser },
+  ) {
+    if (!file) throw new NotFoundException('Choose a document file');
+    await this.prisma.employee.findUniqueOrThrow({ where: { id } });
+    return this.prisma.employeeDocument.create({
+      data: {
+        employeeId: id,
+        title: body.title || file.originalname,
+        category: body.category || 'OTHER',
+        fileName: file.originalname,
+        storedName: file.filename,
+        mimeType: file.mimetype,
+        sizeBytes: file.size,
+        uploadedById: req.user.id,
+      },
+      include: { uploadedBy: { select: { fullName: true } } },
+    });
+  }
+
+  @Get('employees/:id/documents/:docId/file')
+  async documentFile(
+    @Param('id') id: string,
+    @Param('docId') docId: string,
+    @Req() req: { user: AuthUser },
+    @Res() res: Response,
+  ) {
+    const employee = await this.prisma.employee.findUniqueOrThrow({ where: { id } });
+    this.assertCanView(req.user, employee);
+    const doc = await this.prisma.employeeDocument.findFirstOrThrow({
+      where: { id: docId, employeeId: id },
+    });
+    res.setHeader('Content-Type', doc.mimeType);
+    res.setHeader('Content-Disposition', `inline; filename="${doc.fileName}"`);
+    return res.sendFile(storedPath(doc.storedName));
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.ADMIN, Role.HR)
+  @Delete('employees/:id/documents/:docId')
+  async deleteDocument(@Param('id') id: string, @Param('docId') docId: string) {
+    const doc = await this.prisma.employeeDocument.findFirstOrThrow({
+      where: { id: docId, employeeId: id },
+    });
+    await unlink(storedPath(doc.storedName)).catch(() => undefined);
+    await this.prisma.employeeDocument.delete({ where: { id: docId } });
+    return { ok: true };
   }
 
   @Post('employees')

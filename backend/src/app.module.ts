@@ -4,6 +4,7 @@ import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from './auth/auth.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ActivityInterceptor } from './common/activity.interceptor';
+import { AuditorWriteBlockInterceptor } from './common/auditor.interceptor';
 import { CommercialController } from './modules/commercial.controller';
 import { DashboardController } from './modules/dashboard.controller';
 import { FinanceController } from './modules/finance.controller';
@@ -12,6 +13,7 @@ import { InventoryController } from './modules/inventory.controller';
 import { PurchasesController } from './modules/purchases.controller';
 import { QualityController } from './modules/quality.controller';
 import { SuppliersController } from './modules/suppliers.controller';
+import { UsersController } from './modules/users.controller';
 
 @Module({
   imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuthModule],
@@ -24,7 +26,11 @@ import { SuppliersController } from './modules/suppliers.controller';
     FinanceController,
     HrController,
     DashboardController,
+    UsersController,
   ],
-  providers: [{ provide: APP_INTERCEPTOR, useClass: ActivityInterceptor }],
+  providers: [
+    { provide: APP_INTERCEPTOR, useClass: AuditorWriteBlockInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: ActivityInterceptor },
+  ],
 })
 export class AppModule {}

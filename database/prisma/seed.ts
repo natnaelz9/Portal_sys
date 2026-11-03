@@ -101,20 +101,36 @@ const roleAccounts = [
     hireDate: '2023-07-04',
   },
   {
-    email: 'staff@temerachi.com',
-    password: 'Staff123!',
+    email: 'auditor@temerachi.com',
+    password: 'Auditor123!',
     fullName: 'Abel Kebede',
-    role: Role.STAFF,
+    role: Role.AUDITOR,
     employeeNo: 'EMP-009',
-    position: 'Office Assistant',
-    dept: 'HR',
+    position: 'Internal Auditor',
+    dept: 'FIN',
     phone: '+251911000009',
-    salary: 18000,
+    salary: 28000,
     hireDate: '2024-04-01',
   },
 ];
 
 async function main() {
+  const formerStaff = await prisma.user.findUnique({ where: { email: 'staff@temerachi.com' } });
+  if (formerStaff) {
+    const auditorTaken = await prisma.user.findUnique({ where: { email: 'auditor@temerachi.com' } });
+    if (!auditorTaken) {
+      await prisma.user.update({
+        where: { id: formerStaff.id },
+        data: {
+          email: 'auditor@temerachi.com',
+          fullName: 'Abel Kebede',
+          role: Role.AUDITOR,
+          isActive: true,
+        },
+      });
+    }
+  }
+
   const departments = await Promise.all(
     [
       { name: 'Procurement', code: 'PRC' },

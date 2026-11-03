@@ -1,7 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { api, money } from '@/lib/api';
+import { ROLE_LABELS } from '@/lib/roles';
 import { Badge, Field, Modal, PageHeader, Table, useModal } from '@/components/ui';
 
 export default function EmployeesPage() {
@@ -71,12 +73,13 @@ export default function EmployeesPage() {
       {tab === 'staff' ? (
         <>
           <Table
-            headers={['No', 'Name', 'Position', 'Department', 'Email', 'Salary']}
+            headers={['No', 'Name', 'Position', 'Department', 'Role', 'Email', 'Salary']}
             rows={employees.map((e) => [
               e.employeeNo,
-              e.fullName,
+              <Link key={e.id} href={`/employees/${e.id}`} className="font-semibold text-leaf">{e.fullName}</Link>,
               e.position,
               e.department?.name,
+              e.user?.role ? ROLE_LABELS[e.user.role] || e.user.role : 'No login',
               e.email,
               money(e.salary, 'ETB'),
             ])}

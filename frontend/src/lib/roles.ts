@@ -7,7 +7,19 @@ export type AppRole =
   | 'EXPORT'
   | 'FINANCE'
   | 'HR'
-  | 'STAFF';
+  | 'AUDITOR';
+
+export const ROLE_LABELS: Record<AppRole, string> = {
+  ADMIN: 'System administrator',
+  MANAGER: 'General manager',
+  PROCUREMENT: 'Purchasing officer',
+  WAREHOUSE: 'Warehouse keeper',
+  QUALITY: 'Quality officer',
+  EXPORT: 'Export officer',
+  FINANCE: 'Finance officer',
+  HR: 'HR officer',
+  AUDITOR: 'Auditor',
+};
 
 export const DEMO_ACCOUNTS: {
   role: AppRole;
@@ -16,24 +28,31 @@ export const DEMO_ACCOUNTS: {
   fullName: string;
   title: string;
 }[] = [
-  { role: 'ADMIN', email: 'admin@temerachi.com', password: 'Admin123!', fullName: 'System Administrator', title: 'Full portal access' },
-  { role: 'MANAGER', email: 'manager@temerachi.com', password: 'Manager123!', fullName: 'Tigist Bekele', title: 'Operations overview' },
+  { role: 'ADMIN', email: 'admin@temerachi.com', password: 'Admin123!', fullName: 'System Administrator', title: 'Users, all modules, activity logs' },
+  { role: 'MANAGER', email: 'manager@temerachi.com', password: 'Manager123!', fullName: 'Tigist Bekele', title: 'Approvals, dashboard, and reports' },
   { role: 'PROCUREMENT', email: 'procurement@temerachi.com', password: 'Procure123!', fullName: 'Selam Tesfaye', title: 'Suppliers and purchasing' },
-  { role: 'WAREHOUSE', email: 'warehouse@temerachi.com', password: 'Warehouse123!', fullName: 'Dawit Haile', title: 'Lots and stock' },
+  { role: 'WAREHOUSE', email: 'warehouse@temerachi.com', password: 'Warehouse123!', fullName: 'Dawit Haile', title: 'Lots, bags, and stock' },
   { role: 'QUALITY', email: 'quality@temerachi.com', password: 'Quality123!', fullName: 'Hiwot Alemu', title: 'Cupping and certificates' },
-  { role: 'EXPORT', email: 'export@temerachi.com', password: 'Export123!', fullName: 'Yonas Mekonnen', title: 'Buyers, orders, documents' },
-  { role: 'FINANCE', email: 'finance@temerachi.com', password: 'Finance123!', fullName: 'Meron Girma', title: 'Invoices and cash' },
-  { role: 'HR', email: 'hr@temerachi.com', password: 'Hr123!', fullName: 'Bethlehem Tadesse', title: 'People and payroll' },
-  { role: 'STAFF', email: 'staff@temerachi.com', password: 'Staff123!', fullName: 'Abel Kebede', title: 'Limited staff view' },
+  { role: 'EXPORT', email: 'export@temerachi.com', password: 'Export123!', fullName: 'Yonas Mekonnen', title: 'Buyers, orders, and documents' },
+  { role: 'FINANCE', email: 'finance@temerachi.com', password: 'Finance123!', fullName: 'Meron Girma', title: 'Invoices, cash, and P&L' },
+  { role: 'HR', email: 'hr@temerachi.com', password: 'Hr123!', fullName: 'Bethlehem Tadesse', title: 'Staff profiles and payroll' },
+  { role: 'AUDITOR', email: 'auditor@temerachi.com', password: 'Auditor123!', fullName: 'Abel Kebede', title: 'Read-only review of every module' },
 ];
 
 export const ROLE_HOME = '/workspace';
 
+export function normalizeRole(value: string | undefined | null): AppRole | null {
+  if (value === 'STAFF') return 'AUDITOR';
+  if (value && DEMO_ACCOUNTS.some((a) => a.role === value)) return value as AppRole;
+  return null;
+}
+
 export function isAppRole(value: string | undefined | null): value is AppRole {
-  return Boolean(value && DEMO_ACCOUNTS.some((a) => a.role === value));
+  return Boolean(normalizeRole(value));
 }
 
 const ALL: AppRole[] = DEMO_ACCOUNTS.map((a) => a.role);
+const AUDIT: AppRole[] = ['ADMIN', 'MANAGER', 'AUDITOR'];
 
 export type NavItem = {
   href: string;
@@ -43,25 +62,37 @@ export type NavItem = {
 
 export const NAV_ITEMS: NavItem[] = [
   { href: '/workspace', label: 'My workspace', roles: ALL },
-  { href: '/dashboard', label: 'Executive dashboard', roles: ['ADMIN', 'MANAGER'] },
-  { href: '/suppliers', label: 'Suppliers & Farmers', roles: ['ADMIN', 'MANAGER', 'PROCUREMENT'] },
-  { href: '/purchases', label: 'Purchasing', roles: ['ADMIN', 'MANAGER', 'PROCUREMENT'] },
-  { href: '/inventory', label: 'Warehouse', roles: ['ADMIN', 'MANAGER', 'WAREHOUSE', 'QUALITY'] },
-  { href: '/quality', label: 'Quality Control', roles: ['ADMIN', 'MANAGER', 'QUALITY'] },
-  { href: '/buyers', label: 'International Buyers', roles: ['ADMIN', 'MANAGER', 'EXPORT'] },
-  { href: '/export-orders', label: 'Export Orders', roles: ['ADMIN', 'MANAGER', 'EXPORT'] },
-  { href: '/documents', label: 'Export Documents', roles: ['ADMIN', 'MANAGER', 'EXPORT'] },
-  { href: '/finance', label: 'Finance', roles: ['ADMIN', 'MANAGER', 'FINANCE'] },
-  { href: '/employees', label: 'Employees', roles: ['ADMIN', 'HR'] },
-  { href: '/reports', label: 'Reports', roles: ['ADMIN', 'MANAGER', 'FINANCE'] },
+  { href: '/profile', label: 'My profile', roles: ALL },
+  { href: '/users', label: 'User accounts', roles: ['ADMIN'] },
+  { href: '/dashboard', label: 'Executive dashboard', roles: ['ADMIN', 'MANAGER', 'AUDITOR'] },
+  { href: '/suppliers', label: 'Suppliers & Farmers', roles: [...AUDIT, 'PROCUREMENT'] },
+  { href: '/purchases', label: 'Purchasing', roles: [...AUDIT, 'PROCUREMENT'] },
+  { href: '/inventory', label: 'Warehouse', roles: [...AUDIT, 'WAREHOUSE', 'QUALITY'] },
+  { href: '/quality', label: 'Quality Control', roles: [...AUDIT, 'QUALITY'] },
+  { href: '/buyers', label: 'International Buyers', roles: [...AUDIT, 'EXPORT'] },
+  { href: '/export-orders', label: 'Export Orders', roles: [...AUDIT, 'EXPORT'] },
+  { href: '/documents', label: 'Export Documents', roles: [...AUDIT, 'EXPORT'] },
+  { href: '/finance', label: 'Finance', roles: [...AUDIT, 'FINANCE'] },
+  { href: '/employees', label: 'Employees', roles: ['ADMIN', 'HR', 'MANAGER', 'AUDITOR'] },
+  { href: '/reports', label: 'Reports', roles: [...AUDIT, 'FINANCE'] },
 ];
 
 export function navForRole(role: string | undefined | null) {
-  if (!isAppRole(role)) return NAV_ITEMS.filter((item) => item.href === '/workspace');
-  return NAV_ITEMS.filter((item) => item.roles.includes(role));
+  const normalized = normalizeRole(role);
+  if (!normalized) return NAV_ITEMS.filter((item) => item.href === '/workspace' || item.href === '/profile');
+  return NAV_ITEMS.filter((item) => item.roles.includes(normalized));
 }
 
 export function canAccessPath(role: string | undefined | null, pathname: string) {
-  if (role === 'ADMIN') return true;
+  if (normalizeRole(role) === 'ADMIN') return true;
   return navForRole(role).some((item) => pathname === item.href || pathname.startsWith(`${item.href}/`));
+}
+
+export function canManageUsers(role: string | undefined | null) {
+  return normalizeRole(role) === 'ADMIN';
+}
+
+export function canEditEmployeeProfiles(role: string | undefined | null) {
+  const normalized = normalizeRole(role);
+  return normalized === 'ADMIN' || normalized === 'HR';
 }
