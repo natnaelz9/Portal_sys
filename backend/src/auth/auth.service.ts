@@ -24,7 +24,7 @@ export class AuthService {
         id: user.id,
         email: user.email,
         fullName: user.fullName,
-        role: user.role === 'STAFF' ? 'AUDITOR' : user.role,
+        role: user.role === 'STAFF' || user.role === 'AUDITOR' ? 'DOCUMENTATION' : user.role,
         employeeId: (await this.prisma.employee.findUnique({ where: { userId: user.id }, select: { id: true } }))?.id || null,
       },
     };

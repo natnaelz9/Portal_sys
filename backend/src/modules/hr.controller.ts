@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -19,8 +20,9 @@ import { Prisma, Role } from '@prisma/client';
 import { Response } from 'express';
 import { unlink } from 'fs/promises';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { AuthUser, EMPLOYEE_VIEW_ROLES, Roles } from '../auth/roles';
+import { Access, AuthUser, EMPLOYEE_VIEW_ROLES, Roles } from '../auth/roles';
 import { RolesGuard } from '../auth/roles.guard';
+import { ANNUAL_LEAVE_DAYS, leaveBalance, leaveDayCount, parseRequestedDays } from '../common/leave';
 import { employeeFileStorage, storedPath } from '../common/uploads';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -35,7 +37,7 @@ const employeeInclude = {
   evaluations: true,
 };
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller()
 export class HrController {
   constructor(private readonly prisma: PrismaService) {}
@@ -47,16 +49,19 @@ export class HrController {
 
 
   @Get('departments')
+  @Roles(...Access.hrView, Role.ADMIN)
   departments() {
     return this.prisma.department.findMany({ include: { _count: { select: { employees: true } } } });
   }
 
   @Post('departments')
+  @Roles(...Access.hrWrite)
   createDept(@Body() body: Prisma.DepartmentCreateInput) {
     return this.prisma.department.create({ data: body });
   }
 
   @Get('employees')
+  @Roles(...Access.hrView)
   employees() {
     return this.prisma.employee.findMany({
       include: { department: true, user: { select: { email: true, role: true } } },
@@ -71,7 +76,8 @@ export class HrController {
       include: employeeInclude,
     });
     this.assertCanView(req.user, employee);
-    return employee;
+    const leaves = employee.leaves.map((leave) => ({ ...leave, days: leaveDayCount(leave) }));
+    return { ...employee, leaves, leaveBalance: leaveBalance(leaves) };
   }
 
   @UseGuards(RolesGuard)
@@ -228,15 +234,103 @@ export class HrController {
   }
 
   @Post('leaves')
-  leave(@Body() body: Prisma.LeaveUncheckedCreateInput) {
-    return this.prisma.leave.create({
-      data: { ...body, startDate: new Date(body.startDate), endDate: new Date(body.endDate) },
-    });
+  @UseInterceptors(FileInterceptor('report', { storage: employeeFileStorage, limits: { fileSize: 12 * 1024 * 1024 } }))
+  async leave(
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Body() body: { employeeId?: string; type?: string; startDate?: string; endDate?: string; reason?: string; days?: string },
+  ) {
+    if (file && file.size <= 0) await unlink(storedPath(file.filename)).catch(() => undefined);
+    const report = file && file.size > 0 ? file : undefined;
+    try {
+      if (!body.employeeId || !body.type || !body.startDate || !body.endDate) {
+        throw new BadRequestException('Employee, leave type, start date, and end date are required');
+      }
+      const requested = parseRequestedDays(body.startDate, body.endDate, body.days);
+      const employee = await this.prisma.employee.findUnique({ where: { id: body.employeeId } });
+      if (!employee) throw new BadRequestException('Choose an employee');
+      const existing = await this.prisma.leave.findMany({
+        where: {
+          employeeId: body.employeeId,
+          status: { in: ['PENDING', 'APPROVED'] },
+          startDate: {
+            gte: new Date(Date.UTC(requested.year, 0, 1)),
+            lte: new Date(Date.UTC(requested.year, 11, 31)),
+          },
+        },
+      });
+      const balance = leaveBalance(existing, requested.year);
+      if (requested.days > balance.remaining) {
+        throw new BadRequestException(
+          `${employee.fullName} has ${balance.remaining} leave day${balance.remaining === 1 ? '' : 's'} left in ${requested.year}. This request is ${requested.days} day${requested.days === 1 ? '' : 's'}.`,
+        );
+      }
+      return this.prisma.leave.create({
+        data: {
+          employeeId: body.employeeId,
+          type: body.type,
+          startDate: requested.startDate,
+          endDate: requested.endDate,
+          days: requested.days,
+          reason: body.reason || undefined,
+          reportFileName: report?.originalname,
+          reportStoredName: report?.filename,
+          reportMimeType: report?.mimetype,
+          reportSizeBytes: report?.size,
+        },
+        include: { employee: true },
+      });
+    } catch (error) {
+      if (report) await unlink(storedPath(report.filename)).catch(() => undefined);
+      if (error instanceof BadRequestException) throw error;
+      if (error instanceof Error && !(error instanceof NotFoundException)) {
+        throw new BadRequestException(error.message);
+      }
+      throw error;
+    }
   }
 
   @Post('leaves/:id/approve')
   approveLeave(@Param('id') id: string) {
-    return this.prisma.leave.update({ where: { id }, data: { status: 'APPROVED' } });
+    return this.prisma.leave.update({ where: { id }, data: { status: 'APPROVED' }, include: { employee: true } });
+  }
+
+  @Post('leaves/:id/reject')
+  rejectLeave(@Param('id') id: string) {
+    return this.prisma.leave.update({ where: { id }, data: { status: 'REJECTED' }, include: { employee: true } });
+  }
+
+  @UseInterceptors(FileInterceptor('report', { storage: employeeFileStorage, limits: { fileSize: 12 * 1024 * 1024 } }))
+  @Post('leaves/:id/report')
+  async uploadLeaveReport(@Param('id') id: string, @UploadedFile() file: Express.Multer.File) {
+    if (!file || file.size <= 0) throw new BadRequestException('Choose a report document');
+    const leave = await this.prisma.leave.findUnique({ where: { id } });
+    if (!leave) {
+      await unlink(storedPath(file.filename)).catch(() => undefined);
+      throw new NotFoundException('Leave request not found');
+    }
+    if (leave.reportStoredName) {
+      await unlink(storedPath(leave.reportStoredName)).catch(() => undefined);
+    }
+    return this.prisma.leave.update({
+      where: { id },
+      data: {
+        reportFileName: file.originalname,
+        reportStoredName: file.filename,
+        reportMimeType: file.mimetype,
+        reportSizeBytes: file.size,
+      },
+      include: { employee: true },
+    });
+  }
+
+  @Get('leaves/:id/report')
+  async leaveReport(@Param('id') id: string, @Req() req: { user: AuthUser }, @Res() res: Response) {
+    const leave = await this.prisma.leave.findUnique({ where: { id }, include: { employee: true } });
+    if (!leave?.reportStoredName) throw new NotFoundException('No report on this leave request');
+    this.assertCanView(req.user, leave.employee);
+    res.setHeader('Content-Type', leave.reportMimeType || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `inline; filename="${leave.reportFileName || 'leave-report'}"`);
+    return res.sendFile(storedPath(leave.reportStoredName));
   }
 
   @Post('shifts')
@@ -266,11 +360,45 @@ export class HrController {
   }
 
   @Get('leaves')
-  leaves() {
-    return this.prisma.leave.findMany({
+  async leaves() {
+    const rows = await this.prisma.leave.findMany({
       include: { employee: true },
       orderBy: { startDate: 'desc' },
     });
+    return rows.map((leave) => ({ ...leave, days: leaveDayCount(leave) }));
+  }
+
+  @Get('leave-balances')
+  async leaveBalances() {
+    const year = new Date().getUTCFullYear();
+    const [employees, leaves] = await Promise.all([
+      this.prisma.employee.findMany({
+        select: { id: true, employeeNo: true, fullName: true },
+        orderBy: { fullName: 'asc' },
+      }),
+      this.prisma.leave.findMany({
+        where: {
+          status: { in: ['PENDING', 'APPROVED'] },
+          startDate: {
+            gte: new Date(Date.UTC(year, 0, 1)),
+            lte: new Date(Date.UTC(year, 11, 31)),
+          },
+        },
+      }),
+    ]);
+    return {
+      year,
+      entitlement: ANNUAL_LEAVE_DAYS,
+      balances: employees.map((employee) => ({
+        employeeId: employee.id,
+        employeeNo: employee.employeeNo,
+        fullName: employee.fullName,
+        ...leaveBalance(
+          leaves.filter((leave) => leave.employeeId === employee.id),
+          year,
+        ),
+      })),
+    };
   }
 
   @Get('shifts')

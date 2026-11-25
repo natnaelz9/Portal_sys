@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Boxes,
   ClipboardCheck,
   FileStack,
   Globe2,
@@ -77,9 +76,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside className="fixed inset-y-0 left-0 hidden w-72 overflow-y-auto bg-roast-900 text-cream lg:block">
         <div className="border-b border-white/10 px-6 py-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gold-500 text-roast-900">
-              <Boxes size={22} />
-            </div>
+            <img src="/temerachi-logo.png" alt="" className="h-14 w-auto rounded-xl bg-cream px-1.5 py-1" />
             <div>
               <p className="font-display text-lg leading-tight">Temerachi</p>
               <p className="text-xs text-gold-400">Coffee Export Portal</p>
@@ -108,6 +105,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {mobileOpen ? (
         <div className="fixed inset-0 z-40 bg-roast-950/50 lg:hidden" onClick={() => setMobileOpen(false)}>
           <aside className="h-full w-72 overflow-y-auto bg-roast-900 p-4 text-cream" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-4 flex items-center gap-3 px-2">
+              <img src="/temerachi-logo.png" alt="" className="h-12 w-auto rounded-xl bg-cream px-1.5 py-1" />
+              <p className="font-display text-lg">Temerachi</p>
+            </div>
             {nav.map((item) => {
               const Icon = icons[item.href] || Briefcase;
               return (

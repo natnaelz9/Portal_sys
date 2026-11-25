@@ -2,9 +2,12 @@ import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/co
 import { Prisma } from '@prisma/client';
 import { PaginationQuery, paginated, skipTake } from '../common/dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Access, Roles } from '../auth/roles';
+import { RolesGuard } from '../auth/roles.guard';
 import { PrismaService } from '../prisma/prisma.service';
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(...Access.warehouseView)
 @Controller()
 export class InventoryController {
   constructor(private readonly prisma: PrismaService) {}
@@ -18,6 +21,7 @@ export class InventoryController {
   }
 
   @Post('warehouses')
+  @Roles(...Access.warehouseWrite)
   createWarehouse(@Body() body: Prisma.WarehouseCreateInput) {
     return this.prisma.warehouse.create({ data: body });
   }
@@ -73,11 +77,13 @@ export class InventoryController {
   }
 
   @Post('inventory/:id/bags')
+  @Roles(...Access.warehouseWrite)
   addBag(@Param('id') id: string, @Body() body: { bagNo: string; weightKg: number }) {
     return this.prisma.coffeeBag.create({ data: { batchId: id, bagNo: body.bagNo, weightKg: body.weightKg } });
   }
 
   @Post('stock-transfers')
+  @Roles(...Access.warehouseWrite)
   async transfer(@Body() body: Prisma.StockTransferUncheckedCreateInput) {
     return this.prisma.$transaction(async (tx) => {
       const transfer = await tx.stockTransfer.create({
@@ -129,6 +135,7 @@ export class InventoryController {
   }
 
   @Post('stock-adjustments')
+  @Roles(...Access.warehouseWrite)
   async adjust(@Body() body: Prisma.StockAdjustmentUncheckedCreateInput) {
     return this.prisma.$transaction(async (tx) => {
       const adj = await tx.stockAdjustment.create({ data: body });
@@ -157,6 +164,7 @@ export class InventoryController {
   }
 
   @Post('damaged-stock')
+  @Roles(...Access.warehouseWrite)
   async damage(@Body() body: Prisma.DamagedStockUncheckedCreateInput) {
     return this.prisma.$transaction(async (tx) => {
       const rec = await tx.damagedStock.create({ data: body });

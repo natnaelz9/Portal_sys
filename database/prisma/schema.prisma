@@ -14,6 +14,7 @@ enum Role {
   WAREHOUSE
   QUALITY
   EXPORT
+  DOCUMENTATION
   FINANCE
   HR
   AUDITOR
@@ -189,14 +190,19 @@ model Attendance {
 }
 
 model Leave {
-  id         String      @id @default(uuid())
-  employeeId String
-  employee   Employee    @relation(fields: [employeeId], references: [id])
-  type       String
-  startDate  DateTime    @db.Date
-  endDate    DateTime    @db.Date
-  reason     String?
-  status     LeaveStatus @default(PENDING)
+  id               String      @id @default(uuid())
+  employeeId       String
+  employee         Employee    @relation(fields: [employeeId], references: [id])
+  type             String
+  startDate        DateTime    @db.Date
+  endDate          DateTime    @db.Date
+  days             Decimal     @default(0) @db.Decimal(4, 1)
+  reason           String?
+  status           LeaveStatus @default(PENDING)
+  reportFileName   String?
+  reportStoredName String?
+  reportMimeType   String?
+  reportSizeBytes  Int?
 }
 
 model Shift {

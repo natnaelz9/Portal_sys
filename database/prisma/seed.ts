@@ -649,6 +649,7 @@ async function main() {
       type: 'Annual',
       startDate: new Date('2026-12-24'),
       endDate: new Date('2026-12-31'),
+      days: 8,
       reason: 'Year-end rest',
       status: 'PENDING',
     },

@@ -1,8 +1,10 @@
 import { Controller, Get, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Access, Roles } from '../auth/roles';
+import { RolesGuard } from '../auth/roles.guard';
 import { PrismaService } from '../prisma/prisma.service';
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('dashboard')
 export class DashboardController {
   constructor(private readonly prisma: PrismaService) {}
@@ -90,6 +92,7 @@ export class DashboardController {
   }
 
   @Get('reports')
+  @Roles(...Access.reports)
   async reports() {
     const now = new Date();
     const lots = await this.prisma.stockBatch.findMany({

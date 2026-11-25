@@ -1,9 +1,12 @@
 import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Access, Roles } from '../auth/roles';
+import { RolesGuard } from '../auth/roles.guard';
 import { PrismaService } from '../prisma/prisma.service';
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(...Access.qualityView)
 @Controller()
 export class QualityController {
   constructor(private readonly prisma: PrismaService) {}
@@ -17,6 +20,7 @@ export class QualityController {
   }
 
   @Post('quality/samples')
+  @Roles(...Access.qualityWrite)
   createSample(@Body() body: Prisma.QualitySampleUncheckedCreateInput) {
     return this.prisma.qualitySample.create({ data: body });
   }
@@ -30,6 +34,7 @@ export class QualityController {
   }
 
   @Post('quality/tests')
+  @Roles(...Access.qualityWrite)
   async createTest(@Body() body: Prisma.QualityTestUncheckedCreateInput) {
     const test = await this.prisma.qualityTest.create({ data: body });
     if (!test.passed && body.sampleId) {
@@ -53,6 +58,7 @@ export class QualityController {
   }
 
   @Post('quality/certificates')
+  @Roles(...Access.qualityWrite)
   createCert(@Body() body: Prisma.QualityCertificateUncheckedCreateInput) {
     return this.prisma.qualityCertificate.create({
       data: {
@@ -72,6 +78,7 @@ export class QualityController {
   }
 
   @Post('quality/rejections')
+  @Roles(...Access.qualityWrite)
   async reject(@Body() body: Prisma.RejectedBatchUncheckedCreateInput) {
     const rec = await this.prisma.rejectedBatch.create({ data: body });
     const test = await this.prisma.qualityTest.findUnique({

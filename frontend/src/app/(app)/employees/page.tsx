@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
-import { api, money } from '@/lib/api';
+import { api, apiBlob, apiForm, money } from '@/lib/api';
 import { ROLE_LABELS } from '@/lib/roles';
 import { Badge, Field, Modal, PageHeader, Table, useModal } from '@/components/ui';
 
@@ -13,6 +13,9 @@ export default function EmployeesPage() {
   const [logs, setLogs] = useState<any[]>([]);
   const [attendance, setAttendance] = useState<any[]>([]);
   const [leaves, setLeaves] = useState<any[]>([]);
+  const [leaveBalances, setLeaveBalances] = useState<{ year: number; entitlement: number; balances: any[] } | null>(null);
+  const [leaveEmployeeId, setLeaveEmployeeId] = useState('');
+  const [formError, setFormError] = useState('');
   const [shifts, setShifts] = useState<any[]>([]);
   const [assignments, setAssignments] = useState<any[]>([]);
   const [evals, setEvals] = useState<any[]>([]);
@@ -20,7 +23,7 @@ export default function EmployeesPage() {
   const modal = useModal();
 
   async function load() {
-    const [e, d, l, a, lv, sh, asg, ev, pay] = await Promise.all([
+    const [e, d, l, a, lv, sh, asg, ev, pay, balances] = await Promise.all([
       api<any[]>('/employees'),
       api<any[]>('/departments'),
       api<any[]>('/activity-logs'),
@@ -30,8 +33,11 @@ export default function EmployeesPage() {
       api<any[]>('/assignments'),
       api<any[]>('/evaluations'),
       api<any[]>('/payroll'),
+      api<{ year: number; entitlement: number; balances: any[] }>('/leave-balances'),
     ]);
     setEmployees(e);
+    setLeaveBalances(balances);
+    setLeaveEmployeeId((current) => current || e[0]?.id || '');
     setDepts(d);
     setLogs(l);
     setAttendance(a);
@@ -50,6 +56,42 @@ export default function EmployeesPage() {
     await api(path, { method: 'POST', body: JSON.stringify(body) });
     modal.close();
     await load();
+  }
+
+  function daysLabel(value: number | string | null | undefined) {
+    return Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 1 });
+  }
+
+  async function openLeaveReport(id: string) {
+    const blob = await apiBlob(`/leaves/${id}/report`);
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
+  async function attachLeaveReport(id: string, file: File) {
+    const data = new FormData();
+    data.append('report', file);
+    await apiForm(`/leaves/${id}/report`, data);
+    await load();
+  }
+
+  async function requestLeave(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setFormError('');
+    const form = e.currentTarget;
+    const data = new FormData(form);
+    const report = data.get('report');
+    if (report instanceof File && !report.name) data.delete('report');
+    if (!String(data.get('days') || '').trim()) data.delete('days');
+    try {
+      await apiForm('/leaves', data);
+      form.reset();
+      setFormError('');
+      modal.close();
+      await load();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not request leave');
+    }
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -108,27 +150,78 @@ export default function EmployeesPage() {
         />
       ) : null}
       {tab === 'leave' ? (
-        <Table
-          headers={['Employee', 'Type', 'From', 'To', 'Status', '']}
-          rows={leaves.map((l) => [
-            l.employee?.fullName,
-            l.type,
-            new Date(l.startDate).toLocaleDateString(),
-            new Date(l.endDate).toLocaleDateString(),
-            <Badge key={l.id} status={l.status} />,
-            l.status === 'PENDING' ? (
-              <button
-                className="text-leaf"
-                onClick={async () => {
-                  await api(`/leaves/${l.id}/approve`, { method: 'POST' });
-                  await load();
-                }}
-              >
-                Approve
-              </button>
-            ) : '—',
-          ])}
-        />
+        <div className="space-y-8">
+          <div>
+            <h2 className="mb-1 font-display text-xl">Leave balance {leaveBalances?.year || ''}</h2>
+            <p className="mb-3 text-sm text-roast-600">
+              Each person has {daysLabel(leaveBalances?.entitlement ?? 16.5)} days per year. Pending and approved leave is subtracted automatically. Rejected leave is added back.
+            </p>
+            <Table
+              headers={['Employee', 'Allowance', 'Used', 'Pending', 'Left']}
+              rows={(leaveBalances?.balances || []).map((b) => [
+                b.fullName,
+                daysLabel(b.entitlement),
+                daysLabel(b.used),
+                daysLabel(b.pending),
+                daysLabel(b.remaining),
+              ])}
+            />
+          </div>
+          <div>
+            <h2 className="mb-3 font-display text-xl">Requests</h2>
+            <Table
+              headers={['Employee', 'Type', 'From', 'To', 'Days', 'Status', 'Report', '']}
+              rows={leaves.map((l) => [
+                l.employee?.fullName,
+                l.type,
+                new Date(l.startDate).toLocaleDateString(),
+                new Date(l.endDate).toLocaleDateString(),
+                daysLabel(l.days || 0),
+                <Badge key={l.id} status={l.status} />,
+                l.reportStoredName ? (
+                  <button key={`${l.id}-report`} className="text-leaf" onClick={() => openLeaveReport(l.id)}>
+                    {l.reportFileName || 'Open'}
+                  </button>
+                ) : (
+                  <label key={`${l.id}-attach`} className="cursor-pointer text-leaf">
+                    Attach
+                    <input
+                      type="file"
+                      className="hidden"
+                      onChange={async (event) => {
+                        const file = event.target.files?.[0];
+                        if (!file) return;
+                        await attachLeaveReport(l.id, file);
+                      }}
+                    />
+                  </label>
+                ),
+                l.status === 'PENDING' ? (
+                  <span key={`${l.id}-actions`} className="flex gap-3">
+                    <button
+                      className="text-leaf"
+                      onClick={async () => {
+                        await api(`/leaves/${l.id}/approve`, { method: 'POST' });
+                        await load();
+                      }}
+                    >
+                      Approve
+                    </button>
+                    <button
+                      className="text-rose-700"
+                      onClick={async () => {
+                        await api(`/leaves/${l.id}/reject`, { method: 'POST' });
+                        await load();
+                      }}
+                    >
+                      Reject
+                    </button>
+                  </span>
+                ) : '—',
+              ])}
+            />
+          </div>
+        </div>
       ) : null}
       {tab === 'work' ? (
         <>
@@ -193,22 +286,42 @@ export default function EmployeesPage() {
             </Field>
             <button className="btn-primary w-full">Save attendance</button>
           </form>
-          <form
-            className="space-y-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const d = Object.fromEntries(new FormData(e.currentTarget).entries());
-              post('/leaves', d);
-            }}
-          >
+          <form className="space-y-3" onSubmit={requestLeave}>
             <h3 className="font-semibold">Leave</h3>
+            <p className="text-sm text-roast-600">
+              Yearly allowance is 16.5 days. Days are taken from the date range, or you can enter a half day such as 0.5. A report document is optional.
+            </p>
+            {formError ? <p className="text-sm text-rose-700">{formError}</p> : null}
             <Field label="Employee">
-              <select name="employeeId" className="input">{employees.map((emp) => <option key={emp.id} value={emp.id}>{emp.fullName}</option>)}</select>
+              <select
+                name="employeeId"
+                className="input"
+                value={leaveEmployeeId}
+                onChange={(event) => setLeaveEmployeeId(event.target.value)}
+                required
+              >
+                {employees.map((emp) => <option key={emp.id} value={emp.id}>{emp.fullName}</option>)}
+              </select>
             </Field>
-            <Field label="Type"><input name="type" className="input" required /></Field>
+            {leaveBalances?.balances?.find((b) => b.employeeId === leaveEmployeeId) ? (
+              <p className="text-sm">
+                {daysLabel(leaveBalances.balances.find((b) => b.employeeId === leaveEmployeeId).remaining)} days left in {leaveBalances.year}.
+              </p>
+            ) : null}
+            <Field label="Type">
+              <select name="type" className="input" defaultValue="Annual">
+                <option>Annual</option>
+                <option>Sick</option>
+                <option>Other</option>
+              </select>
+            </Field>
             <Field label="Start"><input name="startDate" type="date" className="input" required /></Field>
             <Field label="End"><input name="endDate" type="date" className="input" required /></Field>
+            <Field label="Days (optional)">
+              <input name="days" type="number" min="0.5" step="0.5" className="input" placeholder="Calculated from dates" />
+            </Field>
             <Field label="Reason"><input name="reason" className="input" /></Field>
+            <Field label="Report document"><input name="report" type="file" className="input" /></Field>
             <button className="btn-primary w-full">Request leave</button>
           </form>
           <form

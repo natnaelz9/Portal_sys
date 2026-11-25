@@ -2,9 +2,12 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } f
 import { Prisma } from '@prisma/client';
 import { PaginationQuery, paginated, skipTake } from '../common/dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Access, Roles } from '../auth/roles';
+import { RolesGuard } from '../auth/roles.guard';
 import { PrismaService } from '../prisma/prisma.service';
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(...Access.suppliersView)
 @Controller()
 export class SuppliersController {
   constructor(private readonly prisma: PrismaService) {}
@@ -51,16 +54,19 @@ export class SuppliersController {
   }
 
   @Post('suppliers')
+  @Roles(...Access.suppliersWrite)
   createSupplier(@Body() body: Prisma.SupplierCreateInput) {
     return this.prisma.supplier.create({ data: body });
   }
 
   @Patch('suppliers/:id')
+  @Roles(...Access.suppliersWrite)
   updateSupplier(@Param('id') id: string, @Body() body: Prisma.SupplierUpdateInput) {
     return this.prisma.supplier.update({ where: { id }, data: body });
   }
 
   @Delete('suppliers/:id')
+  @Roles(...Access.suppliersWrite)
   deleteSupplier(@Param('id') id: string) {
     return this.prisma.supplier.delete({ where: { id } });
   }
@@ -91,16 +97,19 @@ export class SuppliersController {
   }
 
   @Post('farmers')
+  @Roles(...Access.suppliersWrite)
   createFarmer(@Body() body: Prisma.FarmerUncheckedCreateInput) {
     return this.prisma.farmer.create({ data: body });
   }
 
   @Patch('farmers/:id')
+  @Roles(...Access.suppliersWrite)
   updateFarmer(@Param('id') id: string, @Body() body: Prisma.FarmerUncheckedUpdateInput) {
     return this.prisma.farmer.update({ where: { id }, data: body });
   }
 
   @Post('sites')
+  @Roles(...Access.suppliersWrite)
   createSite(@Body() body: Prisma.SiteUncheckedCreateInput) {
     return this.prisma.site.create({ data: body });
   }
@@ -111,6 +120,7 @@ export class SuppliersController {
   }
 
   @Post('washing-stations')
+  @Roles(...Access.suppliersWrite)
   createStation(@Body() body: Prisma.WashingStationUncheckedCreateInput) {
     return this.prisma.washingStation.create({ data: body });
   }
@@ -121,6 +131,7 @@ export class SuppliersController {
   }
 
   @Post('supplier-contracts')
+  @Roles(...Access.suppliersWrite)
   createContract(@Body() body: Prisma.SupplierContractUncheckedCreateInput) {
     return this.prisma.supplierContract.create({
       data: { ...body, startDate: new Date(body.startDate), endDate: new Date(body.endDate) },
@@ -133,6 +144,7 @@ export class SuppliersController {
   }
 
   @Post('supplier-payments')
+  @Roles(...Access.suppliersWrite)
   createPayment(@Body() body: Prisma.SupplierPaymentUncheckedCreateInput) {
     return this.prisma.supplierPayment.create({
       data: { ...body, paidAt: new Date(body.paidAt) },
@@ -153,6 +165,7 @@ export class SuppliersController {
   }
 
   @Post('supplier-evaluations')
+  @Roles(...Access.suppliersWrite)
   createEval(@Body() body: Prisma.SupplierEvalUncheckedCreateInput) {
     return this.prisma.supplierEval.create({ data: body });
   }

@@ -32,7 +32,17 @@ type Employee = {
     uploadedBy?: { fullName: string };
   }[];
   evaluations?: { id: string; period: string; score: string | number; comments?: string }[];
-  leaves?: { id: string; type: string; startDate: string; endDate: string; status: string }[];
+  leaveBalance?: { year: number; entitlement: number; used: number; pending: number; remaining: number };
+  leaves?: {
+    id: string;
+    type: string;
+    startDate: string;
+    endDate: string;
+    days?: string | number;
+    status: string;
+    reportFileName?: string | null;
+    reportStoredName?: string | null;
+  }[];
   assignments?: { id: string; title: string; dueDate?: string; status: string }[];
 };
 
@@ -109,6 +119,12 @@ export function EmployeeProfile({
     form.reset();
     setMessage('Document uploaded');
     await load();
+  }
+
+  async function openLeaveReport(leaveId: string) {
+    const blob = await apiBlob(`/leaves/${leaveId}/report`);
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
   }
 
   async function openDocument(docId: string) {
@@ -212,13 +228,27 @@ export function EmployeeProfile({
       <div className="grid gap-6 lg:grid-cols-2">
         <div>
           <h2 className="mb-3 font-display text-xl">Leave</h2>
+          {employee.leaveBalance ? (
+            <p className="mb-3 text-sm text-roast-700">
+              {Number(employee.leaveBalance.remaining).toLocaleString(undefined, { maximumFractionDigits: 1 })} of{' '}
+              {Number(employee.leaveBalance.entitlement).toLocaleString(undefined, { maximumFractionDigits: 1 })} days left in{' '}
+              {employee.leaveBalance.year}. Used {Number(employee.leaveBalance.used).toLocaleString(undefined, { maximumFractionDigits: 1 })}, pending{' '}
+              {Number(employee.leaveBalance.pending).toLocaleString(undefined, { maximumFractionDigits: 1 })}.
+            </p>
+          ) : null}
           <Table
-            headers={['Type', 'From', 'To', 'Status']}
+            headers={['Type', 'From', 'To', 'Days', 'Status', 'Report']}
             rows={(employee.leaves || []).map((l) => [
               l.type,
               new Date(l.startDate).toLocaleDateString(),
               new Date(l.endDate).toLocaleDateString(),
+              Number(l.days || 0).toLocaleString(undefined, { maximumFractionDigits: 1 }),
               <Badge key={l.id} status={l.status} />,
+              l.reportStoredName ? (
+                <button key={`${l.id}-report`} className="text-leaf" onClick={() => openLeaveReport(l.id)}>
+                  {l.reportFileName || 'Open'}
+                </button>
+              ) : '—',
             ])}
           />
         </div>

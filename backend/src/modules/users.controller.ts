@@ -12,21 +12,9 @@ import { Role } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { IsBoolean, IsEmail, IsEnum, IsOptional, IsString, MinLength } from 'class-validator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { Roles } from '../auth/roles';
+import { PORTAL_ROLES, Roles } from '../auth/roles';
 import { RolesGuard } from '../auth/roles.guard';
 import { PrismaService } from '../prisma/prisma.service';
-
-const PORTAL_ROLES: Role[] = [
-  Role.ADMIN,
-  Role.MANAGER,
-  Role.PROCUREMENT,
-  Role.WAREHOUSE,
-  Role.QUALITY,
-  Role.EXPORT,
-  Role.FINANCE,
-  Role.HR,
-  Role.AUDITOR,
-];
 
 class CreateUserDto {
   @IsEmail()

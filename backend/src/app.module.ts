@@ -14,12 +14,13 @@ import { PurchasesController } from './modules/purchases.controller';
 import { QualityController } from './modules/quality.controller';
 import { SuppliersController } from './modules/suppliers.controller';
 import { UsersController } from './modules/users.controller';
+import { constants } from 'buffer';
 
 @Module({
   imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuthModule],
   controllers: [
     SuppliersController,
-    PurchasesController,
+    PurchasesController, 
     InventoryController,
     QualityController,
     CommercialController,

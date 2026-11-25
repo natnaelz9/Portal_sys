@@ -2,24 +2,29 @@ import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@ne
 import { Prisma } from '@prisma/client';
 import { PaginationQuery, paginated, skipTake } from '../common/dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Access, Roles } from '../auth/roles';
+import { RolesGuard } from '../auth/roles.guard';
 import { PrismaService } from '../prisma/prisma.service';
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller()
 export class CommercialController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Get('countries')
+  @Roles(...Access.buyersView, ...Access.documentsView)
   countries() {
     return this.prisma.country.findMany({ orderBy: { name: 'asc' } });
   }
 
   @Post('countries')
+  @Roles(...Access.buyersWrite)
   createCountry(@Body() body: Prisma.CountryCreateInput) {
     return this.prisma.country.create({ data: body });
   }
 
   @Get('buyers')
+  @Roles(...Access.buyersView)
   async buyers(@Query() query: PaginationQuery) {
     const { skip, take, page, limit } = skipTake(query);
     const where: Prisma.BuyerWhereInput = query.q
@@ -44,6 +49,7 @@ export class CommercialController {
   }
 
   @Get('buyers/:id')
+  @Roles(...Access.buyersView)
   buyer(@Param('id') id: string) {
     return this.prisma.buyer.findUniqueOrThrow({
       where: { id },
@@ -58,21 +64,25 @@ export class CommercialController {
   }
 
   @Post('buyers')
+  @Roles(...Access.buyersWrite)
   createBuyer(@Body() body: Prisma.BuyerUncheckedCreateInput) {
     return this.prisma.buyer.create({ data: body });
   }
 
   @Patch('buyers/:id')
+  @Roles(...Access.buyersWrite)
   updateBuyer(@Param('id') id: string, @Body() body: Prisma.BuyerUncheckedUpdateInput) {
     return this.prisma.buyer.update({ where: { id }, data: body });
   }
 
   @Post('buyer-contacts')
+  @Roles(...Access.buyersWrite)
   contact(@Body() body: Prisma.BuyerContactUncheckedCreateInput) {
     return this.prisma.buyerContact.create({ data: body });
   }
 
   @Post('price-agreements')
+  @Roles(...Access.buyersWrite)
   agreement(@Body() body: Prisma.PriceAgreementUncheckedCreateInput) {
     return this.prisma.priceAgreement.create({
       data: { ...body, validFrom: new Date(body.validFrom), validTo: new Date(body.validTo) },
@@ -80,11 +90,13 @@ export class CommercialController {
   }
 
   @Post('buyer-notes')
+  @Roles(...Access.buyersWrite)
   note(@Body() body: Prisma.BuyerNoteUncheckedCreateInput) {
     return this.prisma.buyerNote.create({ data: body });
   }
 
   @Get('export-contracts')
+  @Roles(...Access.exportView)
   contracts() {
     return this.prisma.exportContract.findMany({
       include: { buyer: { include: { country: true } }, orders: true },
@@ -93,6 +105,7 @@ export class CommercialController {
   }
 
   @Post('export-contracts')
+  @Roles(...Access.exportWrite)
   createContract(@Body() body: Prisma.ExportContractUncheckedCreateInput) {
     return this.prisma.exportContract.create({
       data: { ...body, signedAt: new Date(body.signedAt) },
@@ -100,6 +113,7 @@ export class CommercialController {
   }
 
   @Get('sales-orders')
+  @Roles(...Access.exportView)
   orders() {
     return this.prisma.salesOrder.findMany({
       include: { contract: { include: { buyer: true } }, shipments: true },
@@ -108,6 +122,7 @@ export class CommercialController {
   }
 
   @Post('sales-orders')
+  @Roles(...Access.exportWrite)
   createOrder(@Body() body: Prisma.SalesOrderUncheckedCreateInput) {
     return this.prisma.salesOrder.create({
       data: {
@@ -119,11 +134,13 @@ export class CommercialController {
   }
 
   @Patch('sales-orders/:id')
+  @Roles(...Access.exportWrite)
   updateOrder(@Param('id') id: string, @Body() body: Prisma.SalesOrderUncheckedUpdateInput) {
     return this.prisma.salesOrder.update({ where: { id }, data: body });
   }
 
   @Get('shipments')
+  @Roles(...Access.exportView)
   shipments() {
     return this.prisma.shipment.findMany({
       include: {
@@ -136,6 +153,7 @@ export class CommercialController {
   }
 
   @Post('shipments')
+  @Roles(...Access.exportWrite)
   createShipment(@Body() body: Prisma.ShipmentUncheckedCreateInput) {
     return this.prisma.shipment.create({
       data: {
@@ -147,6 +165,7 @@ export class CommercialController {
   }
 
   @Post('shipments/:id/lots')
+  @Roles(...Access.exportWrite)
   async addLot(
     @Param('id') id: string,
     @Body() body: { batchId: string; quantityKg: number; bags: number },
@@ -162,6 +181,7 @@ export class CommercialController {
   }
 
   @Get('documents')
+  @Roles(...Access.documentsView)
   documents() {
     return this.prisma.exportDocument.findMany({
       include: { shipment: true, certificate: true },
@@ -170,11 +190,13 @@ export class CommercialController {
   }
 
   @Post('documents')
+  @Roles(...Access.documentsWrite)
   createDocument(@Body() body: Prisma.ExportDocumentUncheckedCreateInput) {
     return this.prisma.exportDocument.create({ data: body });
   }
 
   @Post('documents/generate/:shipmentId')
+  @Roles(...Access.documentsWrite)
   async generate(@Param('shipmentId') shipmentId: string) {
     const shipment = await this.prisma.shipment.findUniqueOrThrow({
       where: { id: shipmentId },
@@ -222,6 +244,7 @@ export class CommercialController {
   }
 
   @Post('documents/:id/approve')
+  @Roles(...Access.documentsApprove)
   approveDoc(@Param('id') id: string) {
     return this.prisma.exportDocument.update({
       where: { id },
@@ -230,6 +253,7 @@ export class CommercialController {
   }
 
   @Post('documents/:id/reject')
+  @Roles(...Access.documentsApprove)
   rejectDoc(@Param('id') id: string) {
     return this.prisma.exportDocument.update({ where: { id }, data: { status: 'REJECTED' } });
   }

@@ -1,9 +1,12 @@
 import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Access, Roles } from '../auth/roles';
+import { RolesGuard } from '../auth/roles.guard';
 import { PrismaService } from '../prisma/prisma.service';
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(...Access.financeView)
 @Controller()
 export class FinanceController {
   constructor(private readonly prisma: PrismaService) {}
@@ -14,6 +17,7 @@ export class FinanceController {
   }
 
   @Post('accounts')
+  @Roles(...Access.financeWrite)
   createAccount(@Body() body: Prisma.AccountCreateInput) {
     return this.prisma.account.create({ data: body });
   }
@@ -28,6 +32,7 @@ export class FinanceController {
   }
 
   @Post('transactions')
+  @Roles(...Access.financeWrite)
   createTx(@Body() body: Prisma.TransactionUncheckedCreateInput) {
     return this.prisma.transaction.create({
       data: { ...body, occurredAt: new Date(body.occurredAt) },
@@ -40,6 +45,7 @@ export class FinanceController {
   }
 
   @Post('expenses')
+  @Roles(...Access.financeWrite)
   createExpense(@Body() body: Prisma.ExpenseCreateInput) {
     return this.prisma.expense.create({
       data: { ...body, occurredAt: new Date(body.occurredAt as unknown as string) },
@@ -55,6 +61,7 @@ export class FinanceController {
   }
 
   @Post('invoices')
+  @Roles(...Access.financeWrite)
   createInvoice(@Body() body: Prisma.InvoiceUncheckedCreateInput) {
     return this.prisma.invoice.create({
       data: {

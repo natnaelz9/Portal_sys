@@ -2,9 +2,12 @@ import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@ne
 import { Prisma } from '@prisma/client';
 import { PaginationQuery, paginated, skipTake } from '../common/dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Access, Roles } from '../auth/roles';
+import { RolesGuard } from '../auth/roles.guard';
 import { PrismaService } from '../prisma/prisma.service';
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(...Access.purchasesView)
 @Controller()
 export class PurchasesController {
   constructor(private readonly prisma: PrismaService) {}
@@ -18,6 +21,7 @@ export class PurchasesController {
   }
 
   @Post('purchase-orders')
+  @Roles(...Access.purchasesWrite)
   createPo(@Body() body: Prisma.PurchaseOrderUncheckedCreateInput) {
     return this.prisma.purchaseOrder.create({ data: body });
   }
@@ -56,6 +60,7 @@ export class PurchasesController {
   }
 
   @Post('purchases')
+  @Roles(...Access.purchasesWrite)
   async createPurchase(@Body() body: Prisma.PurchaseUncheckedCreateInput) {
     const purchase = await this.prisma.purchase.create({
       data: { ...body, purchaseDate: new Date(body.purchaseDate) },
@@ -83,6 +88,7 @@ export class PurchasesController {
   }
 
   @Patch('purchases/:id')
+  @Roles(...Access.purchasesWrite)
   updatePurchase(@Param('id') id: string, @Body() body: Prisma.PurchaseUncheckedUpdateInput) {
     const data = { ...body };
     if (body.purchaseDate) data.purchaseDate = new Date(String(body.purchaseDate));
@@ -90,6 +96,7 @@ export class PurchasesController {
   }
 
   @Post('purchases/:id/approve')
+  @Roles(...Access.purchaseApprove)
   async approve(@Param('id') id: string) {
     const purchase = await this.prisma.purchase.findUniqueOrThrow({ where: { id } });
     return this.prisma.purchase.update({
@@ -102,6 +109,7 @@ export class PurchasesController {
   }
 
   @Post('purchases/:id/reject')
+  @Roles(...Access.purchaseApprove)
   reject(@Param('id') id: string) {
     return this.prisma.purchase.update({ where: { id }, data: { status: 'REJECTED' } });
   }
